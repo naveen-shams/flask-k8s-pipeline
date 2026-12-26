@@ -4,14 +4,13 @@
 
 A small to-do API, and everything around it: tests, a container image, Kubernetes, AWS servers, and monitoring with alerts. The app is simple on purpose. The pipeline is the point.
 
-```
-push to main
-   ├── run the tests
-   ├── check the Terraform code and the alert rules
-   ▼
-build the image  →  GitHub Container Registry
-   ▼
-deploy to Kubernetes (started by hand)
+```mermaid
+flowchart LR
+    push["Push to main"] --> tests["Run the tests"]
+    push --> checks["Check Terraform<br/>and alert rules"]
+    tests --> image["Build and publish<br/>the image"]
+    checks --> image
+    image -. "started by hand" .-> k8s["Deploy to<br/>Kubernetes"]
 ```
 
 ## Run it on your PC
