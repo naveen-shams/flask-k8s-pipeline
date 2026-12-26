@@ -21,3 +21,8 @@ variable "public_key_path" {
   type        = string
   default     = "~/.ssh/id_rsa.pub"
 }
+
+variable "ssh_allowed_cidr" {
+  description = "The only address that may use SSH, for example 203.0.113.7/32"
+  type        = string
+}
