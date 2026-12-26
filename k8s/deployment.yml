@@ -27,8 +27,8 @@ spec:
     spec:
       containers:
         - name: todo-app
-          # IMAGE_TAG is replaced by CI/CD pipeline (sed in workflow)
-          image: YOUR_DOCKERHUB_USERNAME/devops-todo-app:IMAGE_TAG
+          # IMAGE_TAG is replaced by the deploy job (sed in the workflow)
+          image: ghcr.io/naveen-shams/devops-todo-app:IMAGE_TAG
           imagePullPolicy: Always
           ports:
             - containerPort: 5000

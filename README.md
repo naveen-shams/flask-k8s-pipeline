@@ -1,154 +1,86 @@
-# DevOps Todo App — Full Pipeline Project
+# Flask API with a full DevOps pipeline
 
-A production-grade DevOps project covering all 5 pillars:
-**Docker → CI/CD (GitHub Actions) → Terraform (AWS) → Kubernetes → Prometheus + Grafana**
+[![CI/CD Pipeline](https://github.com/naveen-shams/flask-k8s-pipeline/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/naveen-shams/flask-k8s-pipeline/actions/workflows/ci-cd.yml)
 
----
+A small to-do API, and everything around it: tests, a container image, Kubernetes, AWS servers, and monitoring with alerts. The app is simple on purpose. The pipeline is the point.
 
-## Project Structure
-
-```
-devops-project/
-├── app/
-│   ├── main.py              # Flask REST API + /metrics endpoint
-│   └── requirements.txt
-├── tests/
-│   └── test_app.py          # pytest test suite
-├── Dockerfile               # Multi-stage production image
-├── docker-compose.yml       # Local dev: app + prometheus + grafana
-├── .github/
-│   └── workflows/
-│       └── ci-cd.yml        # GitHub Actions: test → build → deploy
-├── terraform/
-│   ├── main.tf              # VPC, EC2, S3, Security Groups
-│   ├── variables.tf
-│   ├── outputs.tf
-│   └── userdata.sh          # Bootstrap: Docker + Minikube on EC2
-├── k8s/
-│   ├── namespace.yml
-│   ├── deployment.yml       # 2 replicas + HPA (auto-scaling)
-│   ├── service.yml
-│   └── ingress.yml
-└── monitoring/
-    ├── prometheus/
-    │   ├── prometheus.yml   # Scrape config + k8s pod discovery
-    │   └── alert_rules.yml  # Error rate, latency, uptime alerts
-    └── grafana/
-        └── provisioning/    # Auto-loaded datasource + dashboard
+```mermaid
+flowchart LR
+    push["Push to main"] --> tests["Run the tests"]
+    push --> checks["Check Terraform<br/>and alert rules"]
+    tests --> image["Build and publish<br/>the image"]
+    checks --> image
+    image -. "started by hand" .-> k8s["Deploy to<br/>Kubernetes"]
 ```
 
----
+## Run it on your PC
 
-## Getting Started
-
-### Prerequisites
-- Docker & docker-compose
-- Terraform >= 1.7
-- AWS CLI (configured with `aws configure`)
-- kubectl
-- A Docker Hub account
-
----
-
-## Phase 1 — Run the app locally
+You need Docker.
 
 ```bash
-# Run Flask app only
-cd app
-pip install -r requirements.txt
-python main.py
-
-# Or with the full monitoring stack
-docker-compose up --build
+git clone https://github.com/naveen-shams/flask-k8s-pipeline.git
+cd flask-k8s-pipeline
+docker compose up --build
 ```
 
-- App: http://localhost:5000
-- Prometheus: http://localhost:9090
-- Grafana: http://localhost:3000 (admin / admin)
-
----
-
-## Phase 2 — Run tests
-
-```bash
-pip install -r app/requirements.txt
-pytest tests/ -v
-```
-
----
-
-## Phase 3 — Set up GitHub Actions
-
-Add these secrets to your GitHub repo (Settings → Secrets):
-
-| Secret | Value |
+| | |
 |---|---|
-| `DOCKERHUB_USERNAME` | Your Docker Hub username |
-| `DOCKERHUB_TOKEN` | Docker Hub access token |
-| `AWS_ACCESS_KEY_ID` | AWS IAM key |
-| `AWS_SECRET_ACCESS_KEY` | AWS IAM secret |
+| App | <http://localhost:5000> |
+| Prometheus | <http://localhost:9090> |
+| Grafana | <http://localhost:3000> (`admin` / `admin`, for this local setup only) |
 
-Push to `main` — the pipeline will test, build, and deploy automatically.
-
----
-
-## Phase 4 — Provision AWS infrastructure
+To run the tests:
 
 ```bash
-cd terraform
-
-# First time only: create the S3 bucket for state
-aws s3 mb s3://devops-todo-tfstate --region ap-south-1
-
-# Deploy infrastructure
-terraform init
-terraform plan
-terraform apply
+pip install -r requirements-dev.txt
+pytest -v
 ```
 
-SSH into the server:
-```bash
-ssh ubuntu@$(terraform output -raw server_public_ip)
-```
+## What is inside
 
----
+| Folder | |
+|---|---|
+| `app/` | Flask API with a `/health` and a `/metrics` page |
+| `tests/` | Tests for every API call |
+| `k8s/` | Two copies of the app, health checks, and scaling up to six copies at 60% CPU |
+| `terraform/` | AWS network and a server that sets up Docker and Minikube |
+| `monitoring/` | Prometheus alerts for errors, slow answers and downtime, and a Grafana dashboard |
+| `.github/workflows/` | The pipeline |
 
-## Phase 5 — Deploy to Kubernetes
+## API
 
-```bash
-# Update image name in k8s/deployment.yml first
-# Then apply:
-kubectl apply -f k8s/namespace.yml
-kubectl apply -f k8s/deployment.yml
-kubectl apply -f k8s/service.yml
-kubectl apply -f k8s/ingress.yml
-
-# Check status
-kubectl get pods -n todo-app
-kubectl get svc -n todo-app
-```
-
----
-
-## API Reference
-
-| Method | Endpoint | Description |
+| Method | Path | |
 |---|---|---|
-| GET | /health | Health check |
-| GET | /metrics | Prometheus metrics |
-| GET | /api/todos | List all todos |
-| POST | /api/todos | Create a todo `{"title": "..."}` |
-| GET | /api/todos/:id | Get one todo |
-| PUT | /api/todos/:id | Update a todo |
-| DELETE | /api/todos/:id | Delete a todo |
+| GET | `/api/todos` | List all |
+| POST | `/api/todos` | Add one: `{"title": "Learn Kubernetes"}` |
+| GET | `/api/todos/<id>` | Show one |
+| PUT | `/api/todos/<id>` | Change `title` or `done` |
+| DELETE | `/api/todos/<id>` | Delete one |
 
----
+## Put it on a server
 
-## What you learn from this project
+**This costs money.** Run `terraform destroy` when you are done.
 
-- Containerising a Python app with Docker
-- Writing a real CI/CD pipeline that runs on every push
-- Provisioning cloud infrastructure as code with Terraform
-- Deploying and auto-scaling with Kubernetes
-- Observing a live app with Prometheus metrics and Grafana dashboards
-- Setting up alert rules for production issues
+1. Create an S3 bucket for the Terraform state, and put its name in `terraform/main.tf`.
+2. Create the server:
+   ```bash
+   cd terraform
+   terraform init
+   terraform apply -var="ssh_allowed_cidr=YOUR.IP.ADDRESS/32"
+   ```
+3. On the server, deploy the app:
+   ```bash
+   sed -i 's/IMAGE_TAG/latest/' k8s/deployment.yml
+   kubectl apply -f k8s/namespace.yml -f k8s/deployment.yml -f k8s/service.yml -f k8s/ingress.yml
+   ```
+
+The **deploy** job in GitHub Actions is for an existing EKS cluster named `devops-todo-cluster`. It runs only when you start it by hand, and it needs the secrets `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. This project does not create that cluster.
+
+## Limits
+
+- The to-dos are kept in memory. They are gone after a restart, and each copy of the app has its own list. A real app needs a database.
+- The checks validate the Terraform code. They do not create anything on AWS.
+
+## Licence
+
+[MIT](LICENSE)

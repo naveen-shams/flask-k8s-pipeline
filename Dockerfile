@@ -15,5 +15,6 @@ USER appuser
 
 EXPOSE 5000
 
-# Use gunicorn in production
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--timeout", "60", "main:app"]
+# One worker with threads: the todos and the metrics live in memory, so a second
+# worker process would have its own separate copy of both.
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "4", "--timeout", "60", "main:app"]
